@@ -1,0 +1,634 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<title>Chess training board</title>
+<meta name="claude:search" content="An interactive chess course and playing board. Learn through short hands-on lessons, solve tactics puzzles such as checkmates, forks, pins and skewers, play the computer at five levels with hints and a blunder warning, or play a friend on the same device with a clock. A large blue-green board on a deep petrol field with a clean white side panel. Also known as a chess trainer or chess tutor app.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Schibsted+Grotesk:wght@400;500;700;800&display=swap">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#0f1b20);--ink:light-dark(#14252c,#eaf1f1);--soft:light-dark(#53666e,#a3b5ba);--line:light-dark(#d9e0e1,#2b3d44);--tint:light-dark(#eef4f4,#1a2b32);--field:light-dark(#12414e,#0a2831);--accent:#ff6b4a;--good:light-dark(#0b6e5c,#6fd6bd);--bad:light-dark(#b3321a,#ff9c84);--lt:#edf1ea;--dk:#6799a8}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.5 "Schibsted Grotesk",system-ui,sans-serif;overflow-x:clip;display:flex;flex-direction:column;-webkit-tap-highlight-color:transparent}
+h1,h2,p{margin:0}h1{font-size:32px;line-height:1.05;font-weight:800;letter-spacing:-.02em}h2{font-size:18px;font-weight:700}
+.soft{color:var(--soft)}small{font-size:14px}
+button,select{font:inherit;color:inherit;min-height:44px;border-radius:10px;border:1px solid var(--line);background:var(--bg);padding:8px 16px;cursor:pointer;font-weight:500}
+button:disabled{opacity:.4;cursor:default}
+button.main{background:var(--accent);border-color:var(--accent);color:#2a0d05;font-weight:700}
+:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+.row{display:flex;flex-wrap:wrap;gap:10px;align-items:center}.row>.main{flex:1 1 auto}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style></head><body>
+
+<style>
+header{background:var(--field);color:#fff;display:flex;align-items:center;gap:4px;padding:6px max(12px,2vw)}
+header a{color:#cfe0e3;text-decoration:none;padding:10px 14px;border-radius:9px;font-weight:500;min-height:44px;white-space:nowrap}
+header a[aria-current]{background:#ffffff24;color:#fff;font-weight:700}
+#snd{margin-left:auto;background:none;border:0;color:#cfe0e3;padding:8px;width:44px;display:grid;place-items:center}
+@media(max-width:480px){header{padding:4px 6px;gap:0}header a{padding:11px 7px;font-size:15px}.wide{display:none}}@media(min-width:481px){.slim{display:none}}
+</style>
+<header><nav class="row" style="gap:2px;flex-wrap:nowrap" aria-label="Sections">
+<a href="#learn">Learn</a><a href="#puzzles">Puzzles</a><a href="#computer"><span class="wide">Play the computer</span><span class="slim">Computer</span></a><a href="#two">Two players</a></nav>
+<button id="snd" aria-label="Sound"></button></header>
+
+<style>
+main{flex:1;display:grid;grid-template-columns:minmax(0,1fr)}
+.stage{background:var(--field);color:#fff;padding:4px 16px 16px;display:flex;flex-direction:column;align-items:center;justify-content:center}
+.wrap{width:min(100%,calc(100dvh - 390px));min-width:min(100%,300px);max-width:820px}
+.side{display:flex;align-items:center;gap:8px;min-height:36px;padding:4px 0;font-size:15px;font-weight:500}
+.side .cap{display:flex;flex:1;align-items:center;flex-wrap:wrap}.side .cap svg{width:20px;height:20px;margin-right:-7px}.side .cap b{margin-left:12px;color:#cfe0e3}
+.side time{font-variant-numeric:tabular-nums;font-weight:700;font-size:18px;background:#ffffff1f;border-radius:8px;padding:2px 10px}.side time.on{background:#fff;color:#12414e}
+#board{position:relative;aspect-ratio:1;width:100%;touch-action:none;user-select:none;-webkit-user-select:none;border-radius:6px;overflow:hidden;box-shadow:0 0 0 4px #0a2831}
+#sq{display:grid;grid-template:repeat(8,1fr)/repeat(8,1fr);position:absolute;inset:0}
+#sq button{border:0;border-radius:0;padding:0;min-height:0;position:relative;background:var(--lt);color:#40606b}
+#sq button.d{background:var(--dk);color:#e9f2f2}
+#sq button:focus-visible{outline-offset:-4px;z-index:1}
+#sq i{position:absolute;font:700 clamp(10px,1.5vw,13px)/1 "Schibsted Grotesk",sans-serif;pointer-events:none}
+#sq .r{left:4%;top:5%}#sq .f{right:5%;bottom:5%}
+#sq .last::before,#sq .hl::before,#sq .sel::before,#sq .chk::before{content:"";position:absolute;inset:0;background:#f2c53d80}
+#sq .hl::before{background:#ff6b4a8c}#sq .sel::before{background:#f2c53dcc}#sq .chk::before{background:radial-gradient(circle,#ff3b1ff2,#ff3b1f00 75%)}
+#sq .go::after{content:"";position:absolute;inset:36%;border-radius:50%;background:#0a283173}
+#sq .go.x::after{inset:5%;background:none;border:max(4px,.55vw) solid #0a283173}
+#pcs,#arr{position:absolute;inset:0;pointer-events:none;width:100%;height:100%}
+.pc{position:absolute;width:12.5%;height:12.5%}.pc svg{width:100%;height:100%;display:block;filter:drop-shadow(0 1px 1px #0005)}.pc.drag{z-index:5;scale:1.18}
+#pick{position:absolute;inset:0;background:#0a2831b3;display:grid;place-items:center}#pick[hidden]{display:none}
+#pick div{display:flex;background:#edf1ea;border-radius:12px;padding:8px;width:70%}#pick button{flex:1;background:none;border:0;aspect-ratio:1;padding:4px}
+.panel{padding:24px max(16px,3vw) 32px;display:flex;flex-direction:column;gap:18px}
+@media(min-width:860px) and (min-aspect-ratio:1/1){main{grid-template-columns:minmax(0,1.35fr) minmax(330px,1fr);height:0;min-height:460px}.wrap{width:min(100%,calc(100dvh - 160px))}.panel{overflow-y:auto}}
+</style>
+<main><section class="stage" aria-label="Board"><div class="wrap">
+<div class="side" id="top"></div>
+<div id="board"><div id="sq"></div><div id="pcs"></div><svg id="arr" viewBox="0 0 8 8" aria-hidden="true"></svg><div id="pick" hidden></div></div>
+<div class="side" id="bot"></div></div></section>
+
+<style>
+.list{display:grid;border-top:1px solid var(--line)}
+.list button{display:grid;grid-template-columns:32px 1fr auto;gap:10px;align-items:center;text-align:left;border:0;border-bottom:1px solid var(--line);border-radius:0;padding:10px 4px;background:none}
+.list button:hover{background:var(--tint)}.list small{display:block;color:var(--soft);font-weight:400}
+.tick{width:26px;height:26px;border-radius:50%;border:2px solid var(--line);display:grid;place-items:center}.tick.y{background:var(--good);border-color:var(--good);color:var(--bg)}.tick.n{border-color:var(--accent);border-width:7px}
+.bar{height:8px;border-radius:9px;background:var(--line);overflow:hidden}.bar i{display:block;height:100%;background:var(--accent);border-radius:9px}
+.say{font-size:19px;line-height:1.45;max-width:60ch}
+.fb{border-radius:12px;padding:12px 14px;background:var(--tint);font-weight:500}.fb.good{color:var(--good)}.fb.bad{color:var(--bad)}.fb:empty{display:none}
+.opts{display:grid;gap:10px}.opts button{text-align:left;padding:12px 16px}.opts .y{border:2px solid var(--good);color:var(--good)}.opts .n{border:2px solid var(--bad);color:var(--bad)}
+.seg{display:grid;grid-auto-flow:column;grid-auto-columns:1fr;border:1px solid var(--line);border-radius:12px;padding:3px}.seg button{border:0;padding:6px 4px;font-size:15px;border-radius:9px;background:none}.seg [aria-pressed=true]{background:var(--field);color:#fff;font-weight:700}
+.field{display:grid;gap:8px}.field>span{font-weight:700}
+label.tg{display:flex;gap:12px;align-items:center;min-height:44px;cursor:pointer}label.tg input{appearance:none;flex:none;width:48px;height:28px;border-radius:20px;background:var(--soft);position:relative;margin:0;cursor:pointer}label.tg input::after{content:"";position:absolute;width:22px;height:22px;border-radius:50%;background:#fff;top:3px;left:3px;transition:left .15s}label.tg input:checked{background:var(--good)}label.tg input:checked::after{left:23px}
+.moves{display:grid;grid-template-columns:36px 1fr 1fr;max-height:210px;overflow-y:auto;border-block:1px solid var(--line);padding-block:4px;align-items:center}.moves span{color:var(--soft);font-size:15px}.moves button{border:0;background:none;text-align:left;padding:4px 10px;min-height:44px}.moves .on{background:var(--tint);font-weight:700}
+.moves:empty{display:none}
+</style>
+<section class="panel" id="panel" aria-live="polite"></section></main>
+
+<script>
+function Engine(){
+  // 0x88 board: square = rank*16 + file, a1 = 0. White pieces 1..6 (P N B R Q K), black negative.
+  const L=' PNBRQK',VAL=[0,100,320,330,500,900,20000];
+  const N=[33,31,18,14,-33,-31,-18,-14],Bd=[17,15,-17,-15],Rd=[16,1,-16,-1],Kd=[...Bd,...Rd];
+  const sq=s=>s.charCodeAt(0)-97+(s.charCodeAt(1)-49)*16;
+  const nm=i=>String.fromCharCode(97+(i&7),49+(i>>4));
+  let b=new Int8Array(128),t=1,cr=0,ep=-1,half=0,full=1,K=[0,0],st=[];
+  // Piece-square tables, seen from White with rank 8 first
+  const P=[null,
+  [0,0,0,0,0,0,0,0,50,50,50,50,50,50,50,50,10,10,20,30,30,20,10,10,5,5,10,25,25,10,5,5,0,0,0,22,22,0,0,0,5,-5,-10,0,0,-10,-5,5,5,10,10,-20,-20,10,10,5,0,0,0,0,0,0,0,0],
+  [-50,-40,-30,-30,-30,-30,-40,-50,-40,-20,0,0,0,0,-20,-40,-30,0,10,15,15,10,0,-30,-30,5,15,20,20,15,5,-30,-30,0,15,20,20,15,0,-30,-30,5,10,15,15,10,5,-30,-40,-20,0,5,5,0,-20,-40,-50,-40,-30,-30,-30,-30,-40,-50],
+  [-20,-10,-10,-10,-10,-10,-10,-20,-10,0,0,0,0,0,0,-10,-10,0,5,10,10,5,0,-10,-10,5,5,10,10,5,5,-10,-10,0,10,10,10,10,0,-10,-10,10,10,10,10,10,10,-10,-10,5,0,0,0,0,5,-10,-20,-10,-10,-10,-10,-10,-10,-20],
+  [0,0,0,0,0,0,0,0,5,10,10,10,10,10,10,5,-5,0,0,0,0,0,0,-5,-5,0,0,0,0,0,0,-5,-5,0,0,0,0,0,0,-5,-5,0,0,0,0,0,0,-5,-5,0,0,0,0,0,0,-5,0,0,0,5,5,0,0,0],
+  [-20,-10,-10,-5,-5,-10,-10,-20,-10,0,0,0,0,0,0,-10,-10,0,5,5,5,5,0,-10,-5,0,5,5,5,5,0,-5,0,0,5,5,5,5,0,-5,-10,5,5,5,5,5,0,-10,-10,0,5,0,0,0,0,-10,-20,-10,-10,-5,-5,-10,-10,-20],
+  [-30,-40,-40,-50,-50,-40,-40,-30,-30,-40,-40,-50,-50,-40,-40,-30,-30,-40,-40,-50,-50,-40,-40,-30,-30,-40,-40,-50,-50,-40,-40,-30,-20,-30,-30,-40,-40,-30,-30,-20,-10,-20,-20,-20,-20,-20,-20,-10,20,20,0,0,0,0,20,20,20,30,10,0,0,10,30,20]];
+  function load(fen){
+    const p=fen.split(' ');b.fill(0);st=[];let r=7,f=0;
+    for(const c of p[0]){if(c==='/'){r--;f=0}else if(c>'0'&&c<'9')f+=+c;else{const u=c.toUpperCase(),v=L.indexOf(u);b[r*16+f]=c===u?v:-v;if(v===6)K[c===u?0:1]=r*16+f;f++}}
+    t=p[1]==='b'?-1:1;cr=0;for(const c of p[2]||'-')cr|={K:1,Q:2,k:4,q:8}[c]||0;
+    ep=p[3]&&p[3]!=='-'?sq(p[3]):-1;half=+p[4]||0;full=+p[5]||1;
+  }
+  function fen(){
+    let s='';for(let r=7;r>=0;r--){let e=0;for(let f=0;f<8;f++){const v=b[r*16+f];if(!v)e++;else{if(e)s+=e;e=0;s+=v>0?L[v]:L[-v].toLowerCase()}}if(e)s+=e;if(r)s+='/'}
+    return s+(t>0?' w ':' b ')+((cr&1?'K':'')+(cr&2?'Q':'')+(cr&4?'k':'')+(cr&8?'q':'')||'-')+' '+(ep<0?'-':nm(ep))+' '+half+' '+full;
+  }
+  // Is square s attacked by side c?
+  function att(s,c){
+    let x=s-15*c;if(!(x&136)&&b[x]===c)return true;x=s-17*c;if(!(x&136)&&b[x]===c)return true;
+    for(const d of N)if(!((x=s+d)&136)&&b[x]===2*c)return true;
+    for(const d of Kd)if(!((x=s+d)&136)&&b[x]===6*c)return true;
+    for(const d of Bd){x=s+d;while(!(x&136)){const v=b[x];if(v){if(v===3*c||v===5*c)return true;break}x+=d}}
+    for(const d of Rd){x=s+d;while(!(x&136)){const v=b[x];if(v){if(v===4*c||v===5*c)return true;break}x+=d}}
+    return false;
+  }
+  const mv=(f,to,pr=0,fl=0)=>f|to<<7|pr<<14|fl<<17; // flags: 1 en passant, 2 castle, 4 double push
+  function gen(caps){
+    const m=[];
+    for(let s=0;s<120;s++){
+      if(s&136){s+=7;continue}
+      const v=b[s]*t;if(v<=0)continue;
+      if(v===1){
+        const u=16*t,last=t>0?7:0;let x=s+u;
+        const add=(to,fl)=>{if(to>>4===last)for(const q of[5,4,3,2])m.push(mv(s,to,q,fl));else m.push(mv(s,to,0,fl))};
+        if(!b[x]&&(!caps||x>>4===last)){add(x,0);if(!caps&&s>>4===(t>0?1:6)&&!b[x+u])m.push(mv(s,x+u,0,4))}
+        for(const d of[u-1,u+1]){x=s+d;if(x&136)continue;if(b[x]*t<0)add(x,0);else if(x===ep)m.push(mv(s,x,0,1))}
+      }else{
+        const D=v===2?N:v===3?Bd:v===4?Rd:Kd,slide=v>2&&v<6;
+        for(const d of D){let x=s+d;while(!(x&136)){const w=b[x];if(!w){if(!caps)m.push(mv(s,x))}else{if(w*t<0)m.push(mv(s,x));break}if(!slide)break;x+=d}}
+        if(v===6&&!caps){
+          const h=t>0?0:112,k=t>0?1:4;
+          if(s===h+4&&cr&(k|k*2)&&!att(s,-t)){
+            if(cr&k&&!b[h+5]&&!b[h+6]&&!att(h+5,-t))m.push(mv(s,h+6,0,2));
+            if(cr&k*2&&!b[h+3]&&!b[h+2]&&!b[h+1]&&!att(h+3,-t))m.push(mv(s,h+2,0,2));
+          }
+        }
+      }
+    }
+    return m;
+  }
+  const CM=new Uint8Array(128).fill(15);CM[0]=13;CM[4]=12;CM[7]=14;CM[112]=7;CM[116]=3;CM[119]=11;
+  function make(m){ // returns false (and undoes) if it leaves own king in check
+    const f=m&127,to=m>>7&127,pr=m>>14&7,fl=m>>17,p=b[f];
+    st.push(m,b[to],cr,ep,half);
+    b[f]=0;b[to]=pr?pr*t:p;half=(p===t||st[st.length-4])?0:half+1;ep=-1;
+    if(fl===1)b[to-16*t]=0;else if(fl===4)ep=f+16*t;
+    else if(fl===2){if(to>f){b[to-1]=b[to+1];b[to+1]=0}else{b[to+1]=b[to-2];b[to-2]=0}}
+    if(p===6*t)K[t>0?0:1]=to;
+    cr&=CM[f]&CM[to];if(t<0)full++;t=-t;
+    if(att(K[t>0?1:0],t)){undo();return false}
+    return true;
+  }
+  function undo(){
+    half=st.pop();ep=st.pop();cr=st.pop();const c=st.pop(),m=st.pop();
+    t=-t;if(t<0)full--;
+    const f=m&127,to=m>>7&127,fl=m>>17,p=m>>14&7?t:b[to];
+    b[f]=p;b[to]=c;if(p===6*t)K[t>0?0:1]=f;
+    if(fl===1)b[to-16*t]=-t;else if(fl===2){if(to>f){b[to+1]=b[to-1];b[to-1]=0}else{b[to-2]=b[to+1];b[to+1]=0}}
+  }
+  const inCheck=()=>att(K[t>0?0:1],-t);
+  const legal=()=>gen().filter(m=>make(m)&&(undo(),true));
+  const uci=m=>nm(m&127)+nm(m>>7&127)+(m>>14&7?' pnbrqk'[m>>14&7]:'');
+  function info(m){return{from:nm(m&127),to:nm(m>>7&127),promo:m>>14&7?' pnbrqk'[m>>14&7]:'',uci:uci(m),castle:m>>17===2,cap:m>>17===1?1:Math.abs(b[m>>7&127]),piece:Math.abs(b[m&127])}}
+  function san(m,all=legal()){
+    const f=m&127,to=m>>7&127,p=Math.abs(b[f]),x=b[to]||m>>17===1;let s;
+    if(m>>17===2)s=to>f?'O-O':'O-O-O';
+    else if(p===1)s=(x?nm(f)[0]+'x':'')+nm(to)+(m>>14&7?'='+L[m>>14&7]:'');
+    else{const o=all.filter(q=>q!==m&&(q>>7&127)===to&&Math.abs(b[q&127])===p).map(q=>q&127);
+      s=L[p]+(o.length?o.every(q=>(q&7)!==(f&7))?nm(f)[0]:o.every(q=>q>>4!==f>>4)?nm(f)[1]:nm(f):'')+(x?'x':'')+nm(to)}
+    make(m);if(inCheck())s+=legal().length?'+':'#';undo();return s;
+  }
+  function thin(){let n=0;for(let s=0;s<120;s++){if(s&136){s+=7;continue}const v=Math.abs(b[s]);if(v===1||v>3&&v<6)return false;if(v===2||v===3)n++}return n<2}
+  // ---- thinking ----
+  function evalu(){
+    let s=0,wm=0,bm=0;
+    for(let i=0;i<120;i++){if(i&136){i+=7;continue}const v=b[i];if(!v)continue;
+      const a=v>0?v:-v;if(a===6)continue;
+      if(v>0){s+=VAL[a]+P[a][(7-(i>>4))*8+(i&7)];if(a>1)wm+=VAL[a]}else{s-=VAL[a]+P[a][(i>>4)*8+(i&7)];if(a>1)bm+=VAL[a]}}
+    const w=K[0],k=K[1],cen=x=>Math.max(3-(x&7),(x&7)-4)+Math.max(3-(x>>4),(x>>4)-4);
+    if(wm+bm>2600)s+=P[6][(7-(w>>4))*8+(w&7)]-P[6][(k>>4)*8+(k&7)];
+    else{s+=8*(cen(k)-cen(w));const d=Math.abs((w&7)-(k&7))+Math.abs((w>>4)-(k>>4));
+      if(bm===0&&wm>=500)s+=25*cen(k)+(14-d)*6;if(wm===0&&bm>=500)s-=25*cen(w)+(14-d)*6;
+      for(let i=16;i<104;i++){if(i&136){i+=7;continue}if(b[i]===1)s+=(i>>4)*(i>>4)*2;else if(b[i]===-1)s-=(7-(i>>4))*(7-(i>>4))*2}}
+    return s*t;
+  }
+  let nodes=0,stop=0,hist=new Int32Array(16384),kill=[];
+  function order(ms,ply,first){
+    const k=kill[ply];
+    return ms.map(m=>{const c=Math.abs(b[m>>7&127]);return[m===first?1e9:c?1e6+c*100-Math.abs(b[m&127]):m>>14?9e5:m===k?8e5:hist[m&16383],m]}).sort((a,c)=>c[0]-a[0]);
+  }
+  function q(al,be,dep){
+    nodes++;let s=evalu();if(s>=be||dep<=0)return s;if(s>al)al=s;
+    for(const[,m]of order(gen(true),63)){if(!make(m))continue;const v=-q(-be,-al,dep-1);undo();if(v>=be)return v;if(v>al)al=v;if(v>s)s=v}
+    return s;
+  }
+  function ab(d,al,be,ply,qd){
+    if(stop&&!(++nodes&1023)&&Date.now()>stop)throw 0;
+    const c=inCheck();if(c&&ply<12)d++;
+    if(d<=0)return q(al,be,qd);
+    if(half>=100||thin())return 0;
+    let best=-1e9,n=0;
+    for(const[,m]of order(gen(),ply)){
+      if(!make(m))continue;n++;let v;
+      if(n>1&&be-al>1){v=-ab(d-1,-al-1,-al,ply+1,qd);if(v>al&&v<be)v=-ab(d-1,-be,-al,ply+1,qd)}else v=-ab(d-1,-be,-al,ply+1,qd);
+      undo();if(v>best)best=v;if(v>al)al=v;
+      if(al>=be){if(!b[m>>7&127]){kill[ply]=m;hist[m&16383]+=d*d}break}
+    }
+    return n?best:c?ply-30000:0;
+  }
+  // Scores every legal move exactly at a fixed depth
+  function scores(d,qd=8){stop=0;kill=[];return legal().map(m=>{make(m);const s=-ab(d-1,-1e9,1e9,1,qd);undo();return{m,s}}).sort((a,c)=>c.s-a.s)}
+  // Best move within a time limit
+  function best(ms,maxD=20,seen){
+    stop=0;hist.fill(0);kill=[];let list=order(legal(),0).map(x=>({m:x[1],s:0})),res=list[0],end=Date.now()+ms;const depth=st.length;if(!res)return null;
+    try{for(let d=1;d<=maxD;d++){stop=d>1?end:0;let al=-1e9,cur=null;
+      for(const r of list){make(r.m);let v=seen&&seen[key()]>=1?-0:null;if(v===null)v=-ab(d-1,-1e9,-al,1,8);undo();if(v>al){al=v;cur={m:r.m,s:v}}}
+      res=cur||res;list=[list.find(r=>r.m===res.m),...list.filter(r=>r.m!==res.m)];if(Math.abs(res.s)>29000)break}}
+    catch(e){if(e!==0)throw e;while(st.length>depth)undo()}
+    stop=0;return res;
+  }
+  const key=()=>fen().split(' ').slice(0,4).join(' ');
+  return{load,fen,legal,make,undo,uci,info,san,inCheck,thin,scores,best,key,att,sq,nm,find:u=>legal().find(m=>uci(m)===u),at:s=>b[sq(s)],turn:()=>t,half:()=>half,VAL};
+}
+
+function Brain(E,op,a){
+  const seen={};
+  const setup=()=>{E.load(a.start);for(const u of a.moves||[]){const k=E.key();seen[k]=(seen[k]||0)+1;E.make(E.find(u))}};
+  const reply=(r)=>r&&{...E.info(r.m),san:E.san(r.m),s:r.s};
+  if(op==='ai'){ setup();
+    const L=a.level;if(L>=5)return reply(E.best(1400,20,seen));
+    const all=E.legal();if(L===1&&Math.random()<.3)return reply({m:all[Math.random()*all.length|0],s:0});
+    const sc=L===1?E.scores(1,0):L===2?E.scores(2,2):E.scores(L===3?2:3,8),n=[0,160,110,45,12][L];
+    return reply(sc.map(x=>({m:x.m,s:x.s,r:x.s+(Math.random()-.5)*2*n})).sort((x,y)=>y.r-x.r)[0]);
+  }
+  if(op==='best'){setup();return reply(E.best(a.ms||900,20,seen))}
+  if(op==='judge'){ // how much does move a.u lose, and what punishes it?
+    setup();const b=reply(E.best(a.ms||500,3)),m=E.find(a.u),san=E.san(m);E.make(m);
+    const r=reply(E.best(a.ms||500,2)),s1=r?-r.s:E.inCheck()?30000:0;
+    const c=x=>Math.max(-1200,Math.min(1200,x));
+    return{loss:b.uci===a.u?0:c(b.s)-c(s1),best:b,re:r,san,mated:s1<-29000&&b.s>-29000};
+  }
+}
+</script>
+<script>
+// Step fields: f position, s text, ar arrows, hl highlighted squares, h hint, g message when right, b message when wrong.
+// Tasks: line (moves, player first, "|" between accepted choices), mate (any checkmate), tap (squares), q + a (choices + answer), play (finish against the computer).
+const START='rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1';
+const LESSONS=[
+{id:'notation',set:'Foundations',t:'Reading the board',d:'Square names and how moves are written',s:[
+ {f:START,hl:['e4'],s:'Every square has a name: a letter for the column (called a file) and a number for the row (called a rank). The marked square is e4.'},
+ {f:START,tap:'d5',s:'Tap the square d5.',h:'Find d along the bottom, then go up to 5.',g:'Yes. File d, rank 5.'},
+ {f:START,tap:'g3',s:'Now tap g3.',h:'Find g along the bottom, then go up to 3.',g:'Correct.'},
+ {f:START,line:['g1f3'],s:'Pieces have letters too: K king, Q queen, R rook, B bishop, N knight. Pawns have none. So Nf3 means "knight to f3". Play Nf3.',h:'Move the knight on g1.',g:'That is how every chess book and website writes moves.'},
+ {f:'4k3/8/8/3p4/4P3/8/8/4K3 w - - 0 1',line:['e4d5'],s:'An x means a capture, + means check and # means checkmate. Play exd5: the e-pawn captures on d5.',h:'Pawns capture diagonally.',g:'You can now read chess notation.'}]},
+{id:'values',set:'Foundations',t:'What pieces are worth',d:'Good swaps and bad swaps',s:[
+ {f:START,s:'Pawn 1. Knight 3. Bishop 3. Rook 5. Queen 9. The king is priceless. Before you swap pieces, add up what you win and what you lose.'},
+ {f:'6k1/8/2r5/5b2/3N4/8/5PPP/6K1 w - - 0 1',line:['d4c6'],s:'Your knight can take either of two pieces. Take the one that is worth more.',h:'One is worth 5, the other 3.',b:'Compare the values: rook 5, bishop 3.',g:'A rook is worth 5 and a bishop only 3.'},
+ {f:'6k1/5p2/4p3/3p4/8/1b1Q4/5PPP/6K1 w - - 0 1',line:['d3b3'],s:'Your queen can take the d5 pawn or the b3 bishop. Only one of them is free. Take it.',h:'Which one can Black take back?',b:'Look for the piece that nothing defends.',g:'The bishop had no defender. The pawn was guarded by e6, so taking it would have lost your queen.'},
+ {f:'6k1/5ppp/8/8/8/8/5PPP/6K1 w - - 0 1',q:['Yes, a small win','No, a loss','Exactly equal'],a:0,s:'You can give up a rook and get a knight and a bishop for it. Is that a good swap?',h:'Add 3 and 3.',g:'You get 3 + 3 = 6 and give 5.'}]},
+{id:'check',set:'Foundations',t:'Three ways out of check',d:'Move, block or capture',s:[
+ {f:'6k1/5ppp/8/8/8/8/6PP/r5K1 w - - 0 1',ar:['a1g1'],line:['g1f2'],s:'In check, you have up to three ways out. The first is to move the king. Get out of check.',h:'One square next to the king is safe.',g:'Moving works, but it is often not the best way out. Look at the other two as well.'},
+ {f:'6k1/5ppp/8/8/8/3B4/5PPP/r5K1 w - - 0 1',ar:['a1g1'],line:['d3f1'],s:'The second way is to block. Put your bishop in the way, somewhere it is protected.',h:'Your king can protect the square next to it.',b:'The rook could just take the bishop there. Block where your king protects it.',g:'Your king guards f1, so the bishop is safe there.'},
+ {f:'6k1/5ppp/8/4B3/8/8/5PPP/r5K1 w - - 0 1',ar:['a1g1'],line:['e5a1'],s:'The third way is usually the best: capture the piece giving check.',h:'Look along your bishop\'s diagonals.',g:'Check gone, and you win a rook.'}]},
+{id:'mate',set:'Foundations',t:'Checkmate or stalemate?',d:'Win the game without throwing it away',s:[
+ {f:'3R2k1/5ppp/8/8/8/8/5PPP/6K1 b - - 0 1',ar:['d8g8'],s:'This is checkmate. The king is in check, and it cannot move, block or capture. The game is over and White wins.'},
+ {f:'k7/2Q5/8/1K6/8/8/8/8 b - - 0 1',q:['Checkmate','Stalemate, a draw','Just check'],a:1,s:'It is Black\'s turn. What is this?',h:'Is the black king being attacked right now?',g:'The king is not in check but has no legal move. That is stalemate, so it is a draw even though White is a queen ahead.'},
+ {f:'k7/8/1K6/8/8/8/2Q5/8 w - - 0 1',mate:1,s:'Now finish it properly. Checkmate in one move.',h:'Give check along the back rank.',b:'Not checkmate yet. You need a check the king cannot escape.',g:'When you are far ahead, always ask: "Does my opponent still have a move?"'}]},
+{id:'special',set:'Foundations',t:'Three special moves',d:'Castling, en passant and promotion',s:[
+ {f:'r3k2r/pppq1ppp/2npbn2/2b1p3/2B1P3/2NPBN2/PPPQ1PPP/R3K2R w KQkq - 0 1',line:['e1g1|e1c1'],s:'Castling tucks your king away and brings out a rook. Move the king two squares towards either rook.',h:'Tap the king on e1, then g1 or c1.',b:'That is legal, but this time castle.',g:'King safe, rook ready. You can only do this if neither piece has moved before.'},
+ {f:'4k3/8/8/2b5/8/8/3P3P/4K2R w K - 0 1',ar:['c5g1'],q:['Yes','No'],a:1,s:'Can White castle here?',h:'Where would the king land?',g:'The king would land on g1, which the bishop attacks. You also cannot castle out of check, or through an attacked square.'},
+ {f:'4k3/8/8/3pP3/8/8/8/4K3 w - d6 0 1',ar:['d7d5'],line:['e5d6'],s:'Black\'s pawn has just jumped two squares and landed beside yours. You may capture it as if it had moved only one. This is en passant, and you must do it straight away.',h:'Move diagonally to the empty square behind the black pawn.',b:'Take the pawn en passant.',g:'The black pawn vanishes, although you landed behind it.'},
+ {f:'8/P5k1/8/8/8/8/6K1/8 w - - 0 1',line:['a7a8q'],s:'A pawn that reaches the far end becomes another piece. Promote this one to a queen.',h:'Push the pawn, then choose the queen.',b:'Push the pawn to the end and choose the queen.',g:'From 1 point to 9 points in one move.'}]},
+{id:'safe',set:'Good habits',t:'Is it safe?',d:'Count attackers and defenders',s:[
+ {f:'6k1/5ppp/8/3p4/4N3/8/5PPP/6K1 w - - 0 1',ar:['d5e4'],line:['e4c3|e4c5|e4d2|e4d6|e4g3|e4g5'],s:'Most games between learners are lost by leaving pieces where they can be taken for free. Your knight is attacked. Move it somewhere safe.',h:'Pick a square that no black pawn attacks.',b:'Can Black take something of yours after that?',g:'Before every move, check: is anything of mine attacked?'},
+ {f:'r5k1/pp3ppp/2n5/4p3/8/2B2b2/PP3PPP/4R1K1 w - - 0 1',line:['g2f3'],s:'Now look for free pieces of theirs. One capture is excellent, one is poor. Find the good one.',h:'Which black piece has no defender?',b:'Look for a piece that Black cannot take back.',g:'A free bishop. The e5 pawn was defended by the knight.'},
+ {f:'r5k1/ppp2ppp/3p4/4p3/8/5N2/PPP2PPP/4R1K1 w - - 0 1',ar:['f3e5','e1e5','d6e5'],q:['Good for White','Bad for White'],a:1,s:'White attacks e5 twice and Black defends it once. The knight takes, the pawn takes back, the rook takes. How does that turn out for White?',h:'White loses a knight. White wins two pawns.',g:'White gives 3 and gets 2. Counting attackers is not enough: count the values too.'}]},
+{id:'opening',set:'Good habits',t:'Starting the game well',d:'Centre, pieces out, castle',s:[
+ {f:START,hl:['d4','e4','d5','e5'],line:['e2e4|d2d4'],s:'There are three goals in the opening. First, take space in the centre. Push a centre pawn two squares.',h:'Use the pawn in front of your king or queen.',b:'Aim for the four marked squares.',g:'It holds the centre and opens a path for your bishop.'},
+ {f:'rnbqkbnr/pppp1ppp/8/4p3/4P3/8/PPPP1PPP/RNBQKBNR w KQkq - 0 2',line:['g1f3'],s:'Second, bring your pieces out. Develop a knight so that it attacks the e5 pawn.',h:'Use the kingside knight.',b:'Look for the knight move that attacks e5.',g:'It develops a piece and makes a threat at the same time.'},
+ {f:'r1bqkbnr/pppp1ppp/2n5/4p3/4P3/5N2/PPPP1PPP/RNBQKB1R w KQkq - 0 3',line:['f1c4|f1b5'],s:'Black defended. Bring out a bishop to an active square, clearing the way to castle.',h:'Move the f1 bishop to c4 or b5.',b:'Try the f1 bishop, on a long diagonal.',g:'Only two pieces stood between king and rook, and both are out.'},
+ {f:'r1bqk1nr/pppp1ppp/2n5/2b1p3/2B1P3/5N2/PPPP1PPP/RNBQK2R w KQkq - 0 4',line:['e1g1'],s:'Third, get your king safe. Castle.',h:'King from e1 to g1.',b:'It is time to castle.',g:'Four good moves, and you are ready to fight.'},
+ {f:START,q:['Move the same piece again and again','Bring out knights and bishops','Castle early'],a:0,s:'Which of these is usually a mistake in the opening?',h:'Which one leaves your other pieces asleep?',g:'Try to move each piece once before moving any piece twice. Bringing the queen out too early is another common mistake.'}]},
+{id:'scholar',set:'Good habits',t:'Stopping the four-move mate',d:'The trap every beginner meets',s:[
+ {f:'r1bqkb1r/pppp1ppp/2n2n2/4p2Q/2B1P3/8/PPPP1PPP/RNB1K1NR w KQkq - 4 4',mate:1,s:'Queen and bishop both aim at f7, which only the king defends. See how it works: checkmate Black.',h:'Take on f7.',b:'Aim at f7.',g:'This is called Scholar\'s mate. Now learn to stop it.'},
+ {f:'r1bqkbnr/pppp1ppp/2n5/4p2Q/2B1P3/8/PPPP1PPP/RNB1K1NR b KQkq - 3 3',ar:['h5f7','c4f7'],line:['g7g6'],s:'Now you are Black. White threatens mate on f7. Stop it with a pawn move that also attacks the queen.',h:'Which pawn can hit the queen on h5?',b:'Look for a pawn move that attacks the queen and blocks her path to f7.',g:'The queen must run, and the path to f7 is closed.'},
+ {f:'r1bqkbnr/pppp1p1p/2n3p1/4p3/2B1P3/5Q2/PPPP1PPP/RNB1K1NR b KQkq - 1 4',ar:['f3f7','c4f7'],line:['g8f6'],s:'White tries again down the f-file. Block it by developing a piece.',h:'A knight can stand in the way.',b:'Block the f-file with a knight.',g:'You are bringing pieces out while White\'s queen runs around. Black is doing well.'}]},
+{id:'think',set:'Good habits',t:'What to think about each turn',d:'Checks, captures, threats',s:[
+ {f:'r1bqkbnr/pppp1ppp/2n5/4p3/2B1P3/5Q2/PPPP1PPP/RNB1K1NR b KQkq - 3 3',q:['To win the e5 pawn','Checkmate on f7','Nothing special'],a:1,s:'First ask: "What does their last move threaten?" White has just played Qf3. What is the threat?',h:'Follow the queen up the f-file.',g:'Asking that every turn will save you many games.'},
+ {f:'6rk/6pp/8/6N1/8/8/6PP/6K1 w - - 0 1',mate:1,s:'Then look at your own forcing moves in this order: checks, captures, threats. Start with the checks here.',h:'The black king is trapped by its own pieces.',b:'Look at every check you can give.',g:'Smothered mate. You found it by looking at checks first.'},
+ {f:'3qk3/ppp2ppp/8/8/7B/8/PPP2PPP/6K1 w - - 0 1',line:['h4d8'],s:'No strong check here, so look at captures.',h:'What can your bishop see?',b:'Look at every capture you can make.',g:'Last, before you let go of the piece, ask: "Is my move safe?"'}]},
+{id:'fork',set:'Tactics',t:'The fork',d:'One piece attacks two',s:[
+ {f:'r3k3/ppp2ppp/8/3N4/8/8/PPP2PPP/6K1 w q - 0 1',line:['d5c7','e8d7','c7a8'],s:'A fork attacks two things at once. Your opponent can save only one. Fork the king and rook, then take the rook.',h:'Find a knight check that also attacks a8.',b:'Look for a knight move that hits both the king and the rook.',g:'The king had to move, so the rook was yours.'},
+ {f:'6k1/pp3ppp/8/2n1r3/8/7P/PP1P1PP1/6K1 w - - 0 1',line:['d2d4'],s:'Pawns can fork too. Attack two pieces with one pawn move.',h:'Push the d-pawn.',b:'Which pawn move attacks both the knight and the rook?',g:'A pawn is worth so little that any piece it attacks has to run.'},
+ {f:'r5k1/6pp/8/8/8/8/3Q1PPP/6K1 w - - 0 1',line:['d2d5','g8h8','d5a8'],s:'The queen is a great forker because she sees in every direction. Win the rook.',h:'Find a check on a diagonal that also looks at a8.',b:'You need a check that also attacks the rook.',g:'The rook falls, and it is checkmate as well.'}]},
+{id:'pin',set:'Tactics',t:'The pin',d:'Freeze a piece in place',s:[
+ {f:'4k3/ppp2ppp/2n5/8/8/8/PPP2PPP/4KB2 w - - 0 1',line:['f1b5'],s:'A pinned piece cannot move without exposing something more valuable behind it. Pin the knight to the king.',h:'Put your bishop on the diagonal that runs to e8.',b:'Line up your bishop, the knight and the king.',g:'The knight now has no legal move at all.'},
+ {f:'4k3/1p3ppp/2n5/1B6/3P4/8/PP3PPP/4K3 w - - 0 1',ar:['b5e8'],line:['d4d5'],s:'A pinned piece is a sitting target, so attack it again. Use something small.',h:'Which pawn can attack c6?',b:'Add another attacker against the knight.',g:'The knight cannot run away, so you will win it.'},
+ {f:'4k3/ppp2ppp/8/4q3/8/8/PPP2PPP/R2R2K1 w - - 0 1',line:['d1e1'],s:'You can even pin a queen. Win her for a rook.',h:'Line up on the e-file.',b:'Put a rook in line with the queen and the king.',g:'She cannot leave the e-file. If she takes the rook, your other rook takes her.'}]},
+{id:'skewer',set:'Tactics',t:'The skewer',d:'A pin the other way round',s:[
+ {f:'3q4/8/8/3k4/8/8/5PPP/R5K1 w - - 0 1',line:['a1d1','d5e6','d1d8'],s:'In a skewer the more valuable piece is in front. It has to move, and you take what was behind. Win the queen.',h:'Give check on the d-file.',b:'King and queen are on the same file. Use it.',g:'The king had to step aside.'},
+ {f:'8/1r6/8/3k4/8/8/5P1P/5BK1 w - - 0 1',line:['f1g2','d5c4','g2b7'],s:'Bishops skewer along diagonals. Win the rook.',h:'King and rook share a long diagonal.',b:'Find the diagonal with both the king and the rook on it.',g:'Whenever two pieces stand on one line, look for a pin or a skewer.'}]},
+{id:'disc',set:'Tactics',t:'The discovered attack',d:'Move one piece, attack with another',s:[
+ {f:'4k3/ppp2ppp/8/8/q3N3/8/PPP2PPP/4R1K1 w - - 0 1',line:['e4c3|e4c5','e8f8','c3a4|c5a4'],s:'Your knight stands in front of your rook. When it moves, the rook gives check, so the knight gets a free move. Win the queen.',h:'Move the knight to a square that attacks a4.',b:'The rook gives the check. Which knight move attacks the queen as well?',g:'Black had to deal with the check, so the queen was lost.'},
+ {f:'3q2k1/5ppp/8/8/8/3B4/5PPP/3R2K1 w - - 0 1',line:['d3h7','g8h7','d1d8'],s:'Your bishop blocks your rook\'s view of the queen. Move it with check and win her.',h:'The bishop can give check on h7.',b:'You need a bishop move that gives check. Otherwise the queen escapes.',g:'You gave a bishop (3) and won a pawn and a queen (10).'}]},
+{id:'back',set:'Tactics',t:'The back-rank mate',d:'When a king is trapped by its own pawns',s:[
+ {f:'6k1/5ppp/8/8/8/8/5PPP/3R2K1 w - - 0 1',mate:1,s:'Black\'s king is boxed in by its own pawns. Checkmate in one.',h:'Use the d-file.',b:'Get your rook to the back rank.',g:'This is one of the most common checkmates in real games.'},
+ {f:'2rr2k1/5ppp/8/8/8/8/3R1PPP/3R2K1 w - - 0 1',line:['d2d8','c8d8','d1d8'],s:'This time the back rank is defended, but you have two rooks on the file. Checkmate in two.',h:'Count: you attack d8 twice, and Black defends it once.',b:'Use both rooks on the d-file.',g:'One rook removed the defender and the other gave mate.'},
+ {f:'r5k1/5ppp/8/8/1N6/8/5PPP/6K1 w - - 0 1',ar:['a8a1'],line:['h2h3|g2g3|h2h4|g2g4|f2f3|f2f4'],s:'Now you are in danger: Black wants to play Ra1 mate. Make an escape square for your king.',h:'Move one of the pawns in front of your king.',b:'Move a pawn so that your king has a way out for the rest of the game.',g:'That one quiet move can save the whole game.'}]},
+{id:'ladder',set:'Endgames',t:'The ladder mate',d:'Two rooks climb the board',s:[
+ {f:'8/8/8/6k1/R7/8/8/1R4K1 w - - 0 1',hl:['a4','b4','c4','d4','e4','f4','g4','h4'],line:['b1b5','g5g6','a4a6','g6g7','b5b7','g7g8','a6a8'],s:'One rook guards a rank like a wall while the other gives check on the next rank. Climb up like a ladder until it is mate.',h:'Use the rook that is not guarding: check on the rank where the king stands.',b:'Keep the wall in place. Use the other rook to give check.',g:'Wall, check, wall, check, mate.'},
+ {f:'8/8/3k4/8/8/8/8/RR4K1 w - - 0 1',play:'mate',s:'Now do it alone against the computer. If the king comes close to a rook, slide that rook to the far side of the board and carry on.',h:'First build a wall on the rank below the king.',g:'You can win this ending every time now.'}]},
+{id:'queen',set:'Endgames',t:'Mate with king and queen',d:'You will need this one often',s:[
+ {f:'8/8/8/4k3/8/8/1K6/7Q w - - 0 1',line:['h1f3|h1c6'],s:'The queen shrinks the king\'s box. The trick is to place her a knight\'s move away from the king. Do that now.',h:'From e5, a knight could jump to f3 or c6.',b:'Look for a square a knight could reach from e5.',g:'Now copy the king\'s moves with your queen until he reaches the edge.'},
+ {f:'7k/5Q2/8/8/8/8/1K6/8 b - - 0 1',q:['White is winning easily','Draw by stalemate'],a:1,s:'Take care when the king reaches the corner. It is Black\'s turn. What has happened?',h:'Can the black king move?',g:'So once he is stuck on the edge, leave him two squares to shuffle on and bring your own king up to help.'},
+ {f:'8/8/8/4k3/8/8/1K6/7Q w - - 0 1',play:'mate',s:'Your turn. Checkmate the computer: box him in, bring your king, finish.',h:'Queen a knight\'s move away. When he is on the edge, walk your king up.',g:'Excellent. Try to do it in fewer moves next time.'}]},
+{id:'pawn',set:'Endgames',t:'Turning a pawn into a queen',d:'The race and the escort',s:[
+ {f:'8/8/8/P3k3/8/8/8/6K1 w - - 0 1',line:['a5a6','e5d6','a6a7','d6c7','a7a8q'],s:'Everyone has swapped off and one pawn is left. Can the black king catch it? Run and see.',h:'Just push.',b:'No time to lose. Push the pawn.',g:'The king was one step too slow. Count the steps before you run.'},
+ {f:'8/4k3/8/4K3/8/4P3/8/8 w - - 0 1',line:['e3e4'],s:'When the king is close, your own king must lead the way. Whoever has to move when the kings face each other has to give way. Make Black be the one to move.',h:'Use a pawn move to pass the turn.',b:'Your king is in a perfect place. Find a move that does not disturb it.',g:'Now Black\'s king must step aside, and yours can go forward. This is called the opposition.'},
+ {f:'4k3/8/4K3/8/4P3/8/8/8 w - - 0 1',play:'queen',s:'Keep your king in front of the pawn and lead it home. Get a queen against the computer.',h:'King to one side first, controlling the squares ahead of the pawn. Then push.',g:'That is a skill many adults never learn.'}]}
+];
+
+// Each puzzle: theme, position, moves (player first)
+const PUZZLES=[
+["m1","8/3R1p2/5k1K/4p1r1/6r1/P7/3R4/8 b - - 3 48",["g4h4"]],
+["m1","8/1R5p/2k1p1p1/2P2p1P/3K1P2/8/4B1P1/r7 w - - 1 42",["e2f3"]],
+["m1","8/2p1Qp2/8/3pP3/3Pk1p1/4q3/2P3PP/rR3K2 b - - 9 44",["a1b1"]],
+["m1","1b4k1/1p2Q2p/2rp2p1/1r4P1/8/K3N1RP/2P5/3R4 b - - 0 49",["c6a6"]],
+["m1","4r3/2p2p2/p7/1p1rp1P1/1P2R1K1/P1pP3P/7k/4R3 w - - 8 49",["e4e2"]],
+["m1","6k1/p1p2p2/8/6pr/1P1Pbp2/P1N1q3/1BP1Q3/R3K3 b - - 10 32",["h5h1"]],
+["m1","1rb2k2/8/1p6/p1p1p3/8/PPP1pP2/R1P1P3/3K1Rr1 b - - 2 31",["g1f1"]],
+["m1","4kb1Q/2p3p1/p2p4/6q1/3p2P1/2P1n3/1r4PP/5RKR b - - 1 31",["b2g2"]],
+["m1","6k1/1p3pp1/p1n1rn2/2Pp4/P4P2/1B3K2/1P1B3q/R1Q5 b - - 0 47",["c6d4"]],
+["m1","5b1r/p3k1p1/P2p3p/5p2/Qp2q3/7P/1Rr1NP2/4KR2 b - - 1 47",["e4e2"]],
+["m1","4k3/pr1p1p2/bp6/P1p5/2PpPn2/1R1P1P2/1P1Q2q1/4K3 b - - 1 39",["g2g1"]],
+["m1","r1b4r/qpk3pp/3b4/p2Q1NB1/P5P1/8/1PP2P2/4KR2 w - - 0 29",["d5d6"]],
+["m1","1rb3k1/1p4p1/p4pp1/4p3/1P2N3/6BP/1P3PPR/1q1R2K1 b - - 3 32",["b1d1"]],
+["m1","1rb4r/1pN4k/4pQ1p/p3P3/P2P2P1/2b5/2P4P/R4K1R w - - 1 28",["f6f7"]],
+["m1","4rkr1/p1N2pp1/3p4/6P1/1ppnPKQ1/3q4/PP3P2/5RR1 b - - 3 32",["e8e4"]],
+["m1","r4rk1/2p3pp/8/1p1pq3/1b1N2Pp/1P1K4/2P2PP1/1R3B1R b - - 1 22",["e5e4"]],
+["m1","r5k1/p1pb1pp1/4r2p/3p3P/3PpR2/4B1P1/1P2PP2/KR3B2 b - - 2 37",["e6a6"]],
+["m1","r4r1k/2p2p1p/p1p2P2/6Q1/2p3n1/2N5/PPP2PqP/1K3R1R w - - 1 22",["g5g7"]],
+["hang","8/1p3k2/8/2r3p1/1P6/7P/P6P/6K1 w - - 0 44",["b4c5"]],
+["hang","8/6p1/8/p3pP2/k5Pp/1Rr4P/P3K3/8 w - - 0 52",["b3c3"]],
+["hang","2R3r1/4kp1p/4pp1b/5b2/2P3P1/5N2/5KR1/8 w - - 3 36",["c8g8"]],
+["hang","8/3bRr2/2p1p2k/6p1/4P1P1/PB3p2/2Pb1P2/1K6 w - - 0 54",["e7f7"]],
+["hang","5k1N/1pr3pp/p4p2/5n1P/8/PP2B3/RP4P1/6K1 b - - 1 27",["f5e3"]],
+["hang","4r1kr/1pp3pp/3RN3/1p3pB1/8/2P4P/5PP1/4K2R b - - 0 38",["c7d6"]],
+["hang","1r1k3r/1p4pp/8/2p1np1P/p1B5/P5P1/1P6/4RK1R b - - 0 35",["e5c4"]],
+["hang","4k1r1/ppp2p2/6pp/5p2/2n2P2/4Q3/P1r2RPP/R5K1 b - - 0 25",["c4e3"]],
+["hang","3rkr2/ppp4p/2n5/2P1p1b1/4P3/1K1b2QP/PP6/R6R w - - 0 30",["g3g5"]],
+["hang","2r2k1r/1pp1Bp2/p5p1/3Pb2p/2PR4/8/PP3PPP/5RK1 b - - 0 22",["f8e7"]],
+["hang","5r2/p1pnrp1k/2b1p2p/5n2/PBqQ1K2/5P1P/2P2P2/R5R1 w - - 2 40",["d4c4"]],
+["hang","1r3k2/2p5/4p1pp/2q1bpn1/1pQ4n/1P6/P1P1PPP1/1KR2B1R w - - 0 31",["c4c5"]],
+["hang","2b2k1r/1p1p2p1/rB1p3p/p3np2/P6P/RBP3P1/1P3P2/5K1R b - - 7 24",["a6b6"]],
+["hang","r6r/pp2p1Bk/6p1/2nq1p1p/3n4/P2B2Q1/1PP2PPP/R4RK1 b - - 0 23",["h7g7"]],
+["fork","8/2q3p1/8/6N1/3k1P2/P5P1/6K1/8 w - - 0 54",["g5e6","d4c4","e6c7"]],
+["fork","8/6k1/4p3/8/p3r3/P6P/1P4P1/3B2K1 b - - 5 56",["e4e1","g1f2","e1d1"]],
+["fork","r4r2/2PR4/8/p7/P3kpR1/3n4/8/3K4 b - - 1 44",["d3f2","d1c2","f2g4"]],
+["fork","7k/4r1p1/8/8/3QP2P/2p2q2/2P2P2/4R1K1 w - - 2 58",["d4d8","h8h7","d8e7"]],
+["fork","2r3k1/5p2/6p1/p1pN4/8/K1P2n1P/PP6/3R4 w - - 2 30",["d5e7","g8g7","e7c8"]],
+["fork","2R5/7p/4p3/p3k1p1/P1P2p2/5K1P/1q2N1P1/5B2 b - - 1 40",["b2b7","f3g4","b7c8"]],
+["fork","2r2k2/2p3pb/2P2p2/1p5p/1P2nP1P/8/4R3/5RK1 b - - 4 46",["e4g3","e2d2","g3f1"]],
+["fork","8/2p2p2/2P1knp1/2R4p/3Pr2P/p4N2/P4PP1/3K4 w - - 4 45",["f3g5","e6d6","g5e4"]],
+["fork","8/2p2p1k/p1p1rprp/3b4/P2R1PP1/8/2PN4/5KR1 w - - 1 32",["f4f5","e6e5","f5g6"]],
+["fork","2b3k1/1pp3pq/8/1p1P1pp1/1P1B2P1/5B1P/2PK1P2/4R3 w - - 1 34",["e1e8","g8f7","e8c8"]],
+["fork","r4k1r/ppp3p1/4p3/2b1N2p/P2n4/4B2P/RP4P1/6KR w - - 5 21",["e5d7","f8f7","d7c5"]],
+["fork","2k4r/1ppn2pp/p1n5/3Qp3/4P2q/1N2B2P/RPP3PK/8 b - - 3 27",["c6b4","d5e6","b4a2"]],
+["fork","3rr1k1/2p2ppp/P1pb4/3p2N1/3P1P2/P3nR2/1QPK4/6R1 b - - 2 34",["e3c4","d2c3","c4b2"]],
+["fork","2b2rk1/1ppp2p1/p6p/3P1p2/1nBQ4/2N5/PP3Pq1/1RB1K3 b - - 0 27",["b4c2","e1d2","c2d4"]],
+["fork","6kr/prp5/1p1bN2p/3P2p1/PnP1p3/6PP/1P3PK1/R3R3 b - - 3 31",["b4c2","a1b1","c2e1"]],
+["fork","rq4kr/ppp2pp1/7p/4N3/3PQ1n1/3K4/PP3PPP/R1B3R1 b - - 0 18",["g4f2","d3e3","f2e4"]],
+["fork","4rb2/1pp1kp2/B1n1Pn1p/p2p4/3q4/PP2Q1NP/2P2KP1/6R1 w - - 2 23",["g3f5","e7d8","f5d4"]],
+["fork","r3r3/2pqkppp/p2n4/2nP4/5B1P/PPP2PP1/R1PQ4/5K1R w - - 3 21",["d2e3","e7f8","e3c5"]],
+["skewer","7Q/8/2k3K1/1p4P1/3pr3/1b6/8/8 w - - 0 52",["h8a8","c6c5","a8e4"]],
+["skewer","8/8/p3k2p/7P/3P4/r1p5/8/2K4R b - - 6 48",["a3a1","c1c2","a1h1"]],
+["skewer","8/8/3k4/1R1p4/1P1P2p1/3K4/5Pb1/8 b - - 1 53",["g2f1","d3e3","f1b5"]],
+["skewer","8/3k4/1p2R3/p1p1K2P/P1P5/5P2/8/1r6 b - - 6 59",["b1e1","e5f5","e1e6"]],
+["disc","8/b7/8/1Ppk1p1p/7P/2P1K3/2P5/6R1 b - - 1 32",["c5c4","e3f4","a7g1"]],
+["pin","2k5/1r6/8/1Bp3P1/p4p2/8/PPP2K1P/8 w - - 0 35",["b5a6","c8b8","a6b7"]],
+["pin","8/5pk1/1pb2r2/7p/5B1P/P5P1/4R3/6K1 w - - 0 51",["f4e5","g7g6","e5f6"]],
+["pin","4k3/5p2/5B2/1p5p/2r4P/P2b2P1/6R1/7K b - - 7 60",["d3e4","h1h2","e4g2"]],
+["pin","8/8/1b2k2p/p2r3P/P5K1/1P1B4/1BP5/8 w - - 3 40",["d3c4","e6d6","c4d5"]],
+["skewer","2r5/R4pk1/P4p2/8/3K2Pp/8/r4P2/3R4 b - - 4 49",["c8d8","d4e3","d8d1"]],
+["pin","5k2/3R1p1r/7p/P6P/4bPB1/3r4/2p5/5RK1 b - f3 0 41",["h7g7","d7d3","g7g4"]],
+["skewer","5k1r/2p3p1/7p/B2p4/P2b3P/8/2P2P2/1R3K2 w - - 0 37",["b1b8","f8e7","b8h8"]],
+["disc","1rb1Q3/1pk5/3b4/p7/8/P2BP3/1PP1K3/3R4 b - - 0 27",["c8g4","e2d2","b8e8"]],
+["pin","4k3/2p5/p1b1r3/2P4p/1PR2p1P/P2K1P2/6P1/8 b - - 5 38",["c6b5","d3d4","b5c4"]],
+["skewer","8/5p1k/2p4p/p4PpP/2p2P2/3nR3/4K2R/2r5 b - - 7 36",["c1c2","e2d1","c2h2"]],
+["skewer","5k1r/2p3p1/p1r4p/7P/5b2/P7/1P1R2P1/3R3K w - - 1 37",["d2d8","f8f7","d8h8"]],
+["disc","4r1k1/p1p3p1/P7/1P2n1R1/2P5/4B2P/4bP2/6K1 b - c3 0 48",["e5f3","g1g2","e8e3"]],
+["disc","r1b4R/p1p1kpp1/8/3p4/6P1/3K4/PP4P1/5R2 b - - 1 29",["c8a6","d3d4","a8h8"]],
+["disc","3k4/4np2/3b1pr1/pq1P2p1/4P1P1/4RP1P/2r1NR2/4Q2K w - - 7 49",["e2d4","b5b6","f2c2"]],
+["disc","r1b1r3/1p1p1kpp/1q6/p1pn1P2/P7/2p5/1P2B1P1/RKB1QR2 w - - 1 26",["e2h5","f7f6","e1e8"]],
+["m2","2r3k1/R7/4p2p/8/P5r1/3Q4/2P5/2K5 w - - 1 42",["d3h7","g8f8","h7f7"]],
+["m2","1k6/1r6/Rp6/3b4/1P1P4/1p1q3P/6P1/R6K b - - 3 51",["d3h3","h1g1","h3g2"]],
+["m2","Q5r1/2k4b/1p1p3R/3P2p1/P5P1/5K2/1Pr5/8 w - - 2 55",["h6h7","g8g7","h7g7"]],
+["m2","6rr/2B2p2/p7/P3P1p1/k3N2p/7P/5PP1/1R3K2 w - - 2 41",["e4c3","a4a3","c7d6"]],
+["m2","k7/p1p1R1pp/8/B3b3/1Q1NP1b1/r7/1KP4q/8 w - - 2 37",["e7e8","g4c8","e8c8"]],
+["m2","4r3/2p2p2/p7/1p1rp1P1/1P2R1K1/P1pP3P/4R3/6k1 w - - 6 48",["e2e1","g1f2","e4e2"]],
+["m2","1k6/1r2bp2/p1Qp4/1p6/qP1B4/3R2Pp/5P1P/5KR1 w - - 10 48",["c6e8","b8c7","d3c3"]],
+["m2","2r3r1/2p2p2/2N1bq1k/3p4/R2Q4/8/1PP1PPP1/2K2B2 w - - 0 30",["d4f6","g8g6","a4h4"]],
+["m2","3r2k1/pp2b1pp/8/2p1P3/3pRN2/3P3P/PP3q2/K5R1 b - - 3 29",["f2g1","e4e1","g1e1"]],
+["m2","r1k5/1r1bQ3/1p1Bp3/2p5/p1P3P1/q1P5/2R2P1P/3BK1R1 w - - 4 41",["e7f8","d7e8","f8e8"]],
+["m2","5kr1/1p2npp1/p4n2/2B1N2p/2P1p2P/P7/1P3PP1/3R2K1 w - h6 0 24",["d1d8","f6e8","e5d7"]],
+["m2","rk2n2r/pb5p/2p2pp1/8/5NP1/2PR1P1P/1Q6/4KB1q w - - 3 28",["d3d8","b8c7","f4e6"]],
+["m2","1r6/2p1k3/1p3q1r/p2pnp1B/P2K2P1/R1P1P1R1/2P1Q2P/8 b - - 1 38",["c7c5","d4d5","b8d8"]],
+["m2","1rbQ3r/1pN5/4pnkp/p3P3/P2P2P1/2b5/2P4P/R4K1R w - - 0 27",["d8f6","g6h7","f6f7"]],
+["m2","1r1q2k1/1bp2r2/1p4p1/p1p3N1/3nPQ2/2N5/PP3PP1/R2R2K1 w - - 0 26",["f4f7","g8h8","f7h7"]],
+["m2","1k1r1b2/2p2pp1/p4n2/2pPp3/5qbQ/1BN5/PPP2PP1/4KR2 b - - 3 25",["f4c1","c3d1","c1d1"]]];
+</script>
+<script>
+{
+const $=i=>document.getElementById(i),E=Engine(),esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const calm=matchMedia('(prefers-reduced-motion:reduce)').matches;
+// ---- pieces ----
+const base='<path d="M10.5 39.5h24v-2.6c0-2-1.6-3.4-3.6-3.4H14.1c-2 0-3.6 1.4-3.6 3.4z"/>';
+const SHAPE={
+ p:'<path d="M18 21.5h9c.3 5 2.3 8.5 5 12H13c2.7-3.5 4.7-7 5-12z"/><path d="M15.5 19.5h14v3h-14z"/><circle cx="22.5" cy="14.5" r="6"/>',
+ r:'<path d="M14.5 33.5l1.7-15h12.6l1.7 15z"/><path d="M11.5 8h5.3v3.2h3V8h5.4v3.2h3V8h5.3v7.5l-3 3.5h-16l-3-3.5z"/>',
+ b:'<path d="M17.5 26.5h10l2.5 7H15z"/><path d="M22.5 9.5c5.5 4 8.5 8 8.5 12 0 2.8-1.5 5-3.5 6h-10c-2-1-3.5-3.2-3.5-6 0-4 3-8 8.5-12z"/><circle cx="22.5" cy="7.5" r="2.8"/><path class="l" d="M22.5 15.5v8M18.7 19.3h7.6"/>',
+ n:'<path d="M13.5 33.5c.2-6.5 6-8.5 6.5-14-2.5 2-5.5 2.3-7.5 4.3-1.5 1.5-4 .9-4.8-1.1-.8-2 1.8-4.7 3.3-7.7.9-1.9 1.5-3.7 3.7-5.1l.3-4.4 4.7 3c8.3.3 13.3 7.5 13.3 16.5 0 3.5-.5 6-.5 8.5z"/><circle class="e" cx="17" cy="14" r="1.5"/><path class="l" d="M24.5 12.5c3.7 2.5 5 7 4.8 12"/>',
+ q:'<path d="M9 14.5l6 9 1.3-13 6.2 11.5 6.2-11.5 1.3 13 6-9-4.2 19H13.2z"/><circle cx="8.7" cy="12.5" r="2.5"/><circle cx="16.2" cy="8.5" r="2.5"/><circle cx="28.8" cy="8.5" r="2.5"/><circle cx="36.3" cy="12.5" r="2.5"/><path class="l" d="M14 29.3h17"/>',
+ k:'<path d="M20.9 3.5h3.2v3h3v3.2h-3v5h-3.2v-5h-3V6.5h3z"/><path d="M22.5 13.5c3 0 4.5 2 4.8 4.5 3.7-2.3 10-1.5 10 4.7 0 4.3-3.8 6.8-5.3 10.8H13c-1.5-4-5.3-6.5-5.3-10.8 0-6.2 6.3-7 10-4.7.3-2.5 1.8-4.5 4.8-4.5z"/><path class="l" d="M22.5 19v9.5M14.5 29.3h16"/>'};
+const NAME={p:'pawn',n:'knight',b:'bishop',r:'rook',q:'queen',k:'king'};
+const svg=(c,w)=>`<svg viewBox="0 0 45 45" aria-hidden="true" fill="${w?'#fff':'#22333b'}" stroke="${w?'#1a2a31':'#0b1418'}" stroke-width="1.5" stroke-linejoin="round" stroke-linecap="round">${(SHAPE[c]+base).replace(/class="l"/g,`fill="none" stroke="${w?'#1a2a31':'#c9d8da'}"`).replace('class="e"',`fill="${w?'#1a2a31':'#c9d8da'}" stroke="none"`)}</svg>`;
+// ---- saved state (this device only) ----
+const KEY='chess-training-1';let S={done:{},at:{},pz:{},set:{level:2,safe:true,sound:true,color:1,flip:true,clock:0},game:null,two:null};
+const merge=o=>{if(o&&o.set)S={...S,...o,set:{...S.set,...o.set}}};
+try{merge(JSON.parse(localStorage.getItem(KEY)))}catch(e){}
+const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}};
+window.claude?.hot?.snapshot?.(()=>S);
+// ---- sound ----
+let ac;function snd(k){if(!S.set.sound)return;try{ac=ac||new(window.AudioContext||window.webkitAudioContext)();const t=ac.currentTime;
+  (k==='win'?[523,659,784]:k==='no'?[190]:[k==='x'?260:330]).forEach((f,i)=>{const o=ac.createOscillator(),g=ac.createGain();o.type=k==='win'?'sine':'triangle';o.frequency.value=f;g.gain.setValueAtTime(.18,t+i*.1);g.gain.exponentialRampToValueAtTime(.001,t+i*.1+(k==='win'?.3:.09));o.connect(g).connect(ac.destination);o.start(t+i*.1);o.stop(t+i*.1+.35)})}catch(e){}}
+const sndBtn=()=>{$('snd').setAttribute('aria-pressed',S.set.sound);$('snd').innerHTML=`<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9v6h4l5 4V5L8 9z"/>${S.set.sound?'<path d="M16.5 9a4 4 0 010 6M19 6.5a8 8 0 010 11"/>':'<path d="M17 9.5l5 5M22 9.5l-5 5"/>'}</svg>`};
+$('snd').onclick=()=>{S.set.sound=!S.set.sound;save();sndBtn();snd('m')};sndBtn();
+// ---- thinking off the main thread ----
+let W=null,wid=0;const pend={};
+try{W=new Worker(URL.createObjectURL(new Blob([Engine+'\n'+Brain+'\nconst E=Engine();onmessage=e=>{let r=null;try{r=Brain(E,e.data.op,e.data.a)}catch(x){}postMessage({id:e.data.id,r})}'],{type:'text/javascript'})));
+  W.onmessage=e=>{const p=pend[e.data.id];delete pend[e.data.id];p&&p.ok(e.data.r)};
+  W.onerror=()=>{W=null;for(const i in pend){const p=pend[i];delete pend[i];p.ok(Brain(Engine(),p.op,p.a))}}}catch(e){W=null}
+const think=(op,a)=>new Promise(ok=>{if(W){pend[++wid]={ok,op,a};W.postMessage({id:wid,op,a})}else setTimeout(()=>ok(Brain(Engine(),op,a)),30)});
+let run=0; // bumped on every change of view, so late answers are ignored
+const later=(ms,f)=>{const r=run;setTimeout(()=>r===run&&f(),ms)};
+const ask=async(op,a)=>{const r=run,v=await think(op,a);return r===run?v:new Promise(()=>{})};
+// ---- board ----
+const FL='abcdefgh';let B={fen:START,flip:false,can:0,on:null,tap:null,last:[],hl:[],ar:[]},sel=null,legal=[],P={},drag=null;
+const xy=s=>{const f=s.charCodeAt(0)-97,r=+s[1]-1;return B.flip?[7-f,r]:[f,7-r]};
+const sqAt=(x,y)=>B.flip?FL[7-x]+(y+1):FL[x]+(8-y);
+function show(o){ // o: fen, last, hl, ar, flip, can (1 White, -1 Black, 0 nobody), on(uci), tap(square), from:[a,b] to slide
+  B={hl:[],ar:[],last:[],can:0,on:null,tap:null,flip:B.flip,...o};sel=null;drag=null;$('pick').hidden=true;
+  E.load(B.fen);const chk=E.inCheck();legal=B.can&&B.can===E.turn()?E.legal().map(E.info):[];
+  P={};let h='',ks='';const T=E.turn();
+  for(let y=0;y<8;y++)for(let x=0;x<8;x++){const s=sqAt(x,y),v=E.at(s),c=v?' pnbrqk'[Math.abs(v)]:'';if(v)P[s]=[c,v>0];if(c==='k'&&v*T>0)ks=s;
+    h+=`<button data-s="${s}" class="${(x+y)%2?'d':''}" aria-label="${s}${v?', '+(v>0?'white ':'black ')+NAME[c]:''}">${x?'':`<i class="r">${s[1]}</i>`}${y<7?'':`<i class="f">${s[0]}</i>`}</button>`}
+  $('sq').innerHTML=h;$('pcs').innerHTML=Object.entries(P).map(([s,[c,w]])=>{const[x,y]=xy(s);return`<div class="pc" data-p="${s}" style="left:${x*12.5}%;top:${y*12.5}%">${svg(c,w)}</div>`}).join('');
+  B.last.forEach(s=>mark(s,'last'));B.hl.forEach(s=>mark(s,'hl'));if(chk&&ks)mark(ks,'chk');
+  arrows(B.ar);
+  if(o.from&&!calm)for(const[a,b]of o.from){const el=$('pcs').querySelector(`[data-p="${b}"]`);if(!el)continue;const[ax,ay]=xy(a),[bx,by]=xy(b);el.style.zIndex=3;el.animate([{transform:`translate(${(ax-bx)*100}%,${(ay-by)*100}%)`},{transform:'none'}],{duration:190,easing:'ease-out'})}
+}
+const cell=s=>$('sq').querySelector(`[data-s="${s}"]`),mark=(s,c)=>cell(s)?.classList.add(c);
+function arrows(list){$('arr').innerHTML=list.map(a=>{const col=a[4]==='!'?'#b3321a':'#ff6b4a',[x1,y1]=xy(a.slice(0,2)),[x2,y2]=xy(a.slice(2,4)),d=Math.hypot(x2-x1,y2-y1)||1,ux=(x2-x1)/d,uy=(y2-y1)/d,ex=x2+.5-ux*.12,ey=y2+.5-uy*.12,mx=ex-ux*.42,my=ey-uy*.42;
+  return`<g fill="${col}" opacity=".88"><path d="M${x1+.5+ux*.25} ${y1+.5+uy*.25}L${mx} ${my}" stroke="${col}" stroke-width=".17"/><path d="M${ex} ${ey}L${mx-uy*.24} ${my+ux*.24}L${mx+uy*.24} ${my-ux*.24}z"/></g>`}).join('')}
+function select(s){document.querySelectorAll('#sq .sel,#sq .go').forEach(e=>e.classList.remove('sel','go','x'));sel=null;
+  if(s&&legal.some(m=>m.from===s)){sel=s;mark(s,'sel');legal.filter(m=>m.from===s).forEach(m=>{mark(m.to,'go');if(P[m.to])mark(m.to,'x')})}}
+function tryMove(a,b,dragged){const ms=legal.filter(m=>m.from===a&&m.to===b);if(!ms.length)return false;
+  const go=m=>{const f=B.on;legal=[];select(null);f&&f(m.uci,dragged)};
+  if(ms[0].promo){const w=E.turn()>0;$('pick').hidden=false;$('pick').innerHTML='<div role="group" aria-label="Promote to">'+['q','r','b','n'].map(c=>`<button data-c="${c}" aria-label="${NAME[c]}">${svg(c,w)}</button>`).join('')+'</div>';
+    $('pick').onclick=e=>{const c=e.target.closest('button');$('pick').hidden=true;if(c)go(ms.find(m=>m.promo===c.dataset.c));else show({...B,from:null})}}
+  else go(ms[0]);return true}
+function touch(s){if(B.tap){B.tap(s);return}if(sel&&sel!==s&&tryMove(sel,s))return;select(sel===s?null:s)}
+const bd=$('board'),where=e=>{const r=bd.getBoundingClientRect(),x=Math.floor((e.clientX-r.left)/r.width*8),y=Math.floor((e.clientY-r.top)/r.height*8);return x<0||y<0||x>7||y>7?null:sqAt(x,y)};
+bd.addEventListener('pointerdown',e=>{if(!$('pick').hidden||e.button)return;const s=where(e);if(!s)return;drag={s,x:e.clientX,y:e.clientY,was:sel===s,mv:false,own:!B.tap&&legal.some(m=>m.from===s)};
+  if(drag.own){select(s);drag.el=$('pcs').querySelector(`[data-p="${s}"]`);try{bd.setPointerCapture(e.pointerId)}catch(x){}}});
+bd.addEventListener('pointermove',e=>{if(!drag?.own)return;const dx=e.clientX-drag.x,dy=e.clientY-drag.y;if(!drag.mv&&Math.hypot(dx,dy)<7)return;drag.mv=true;drag.el.classList.add('drag');drag.el.style.transform=`translate(${dx/1.18}px,${dy/1.18}px)`;drag.el.style.transform=`translate(${dx}px,${dy}px)`});
+bd.addEventListener('pointerup',e=>{const d=drag;drag=null;if(!d)return;const s=where(e);
+  if(d.mv){d.el.classList.remove('drag');if(!(s&&s!==d.s&&tryMove(d.s,s,true)))d.el.style.transform='';return}
+  if(d.own){if(d.was)select(null)}else if(s===d.s)touch(s)});
+bd.addEventListener('pointercancel',()=>{if(drag?.el){drag.el.classList.remove('drag');drag.el.style.transform=''}drag=null});
+$('sq').addEventListener('click',e=>{if(e.detail===0){const s=e.target.closest('button')?.dataset.s;s&&touch(s)}}); // keyboard only
+// Play a move from the current board and return the new position
+function step(fen,u){E.load(fen);const m=E.find(u);if(!m)return null;const i=E.info(m),san=E.san(m);E.make(m);const L=E.legal().length;
+  const from=[[i.from,i.to]];if(i.castle){const r=i.to[1];from.push(i.to[0]==='g'?['h'+r,'f'+r]:['a'+r,'d'+r])}
+  return{fen:E.fen(),san,cap:i.cap,last:[i.from,i.to],from,over:!L,mate:!L&&E.inCheck(),check:E.inCheck(),i}}
+const noise=r=>snd(r.cap?'x':'m');
+// ---- panel helpers ----
+const panel=$('panel');let act={};
+function draw(html,a={}){act=a;panel.innerHTML=html;panel.scrollTop=0;scrollTo(0,0)}
+panel.addEventListener('click',e=>{const b=e.target.closest('[data-a]');if(b&&!b.disabled)act[b.dataset.a]?.(b.dataset.v,b)});
+const say=(t,k='')=>{const f=$('fb');if(f){f.textContent=t;f.className='fb '+k}};
+const side=(t='',b='')=>{$('top').innerHTML=t;$('bot').innerHTML=b};
+const TICK='<svg width="14" height="14" viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M2 7.5l3.5 3.5L12 3.5"/></svg>';
+const who=c=>c>0?'White':'Black',turnOf=f=>f.split(' ')[1]==='w'?1:-1;
+// ---- learn ----
+const nextL=()=>LESSONS.find(l=>!S.done[l.id])||null;
+function learn(){run++;const n=nextL(),d=LESSONS.filter(l=>S.done[l.id]).length,l=n||LESSONS[0],st=l.s[S.at[l.id]||0]||l.s[0];
+  side();show({fen:st.f,flip:turnOf(st.f)<0,ar:[],hl:[]});let set='';
+  draw(`<h1>${n?(d?'Carry on learning':'Learn to win at chess'):'Course complete'}</h1>
+  <div class="field"><div class="bar" role="img" aria-label="${d} of ${LESSONS.length} lessons done"><i style="width:${d/LESSONS.length*100}%"></i></div><small class="soft">${d} of ${LESSONS.length} lessons done</small></div>
+  ${n?`<button class="main" data-a="go" data-v="${n.id}">${S.at[n.id]?'Continue':'Start'}: ${n.t}</button>`:'<p>You have finished every lesson. Keep sharp with puzzles, and play full games.</p>'}
+  ${LESSONS.map(x=>(x.set!==set?`${set?'</div>':''}<h2>${set=x.set}</h2><div class="list">`:'')+`<button data-a="go" data-v="${x.id}"><span class="tick ${S.done[x.id]?'y':x===n?'n':''}">${S.done[x.id]?TICK:''}</span><span>${x.t}<small>${x.d}</small></span></button>`).join('')}</div>
+  <small class="soft">Progress is kept on this device, in this browser.</small>`,{go:id=>lesson(LESSONS.find(l=>l.id===id),S.done[id]?0:S.at[id]||0)})}
+function lesson(l,i){run++;const s=l.s[i],me=turnOf(s.f),last=i===l.s.length-1;let hinted=0;side();
+  if(!S.done[l.id]){S.at[l.id]=i;save()}
+  const task=s.line||s.mate||s.tap||s.q||s.play;
+  draw(`<div class="row" style="justify-content:space-between"><button data-a="all">All lessons</button><small class="soft">Step ${i+1} of ${l.s.length}</small></div>
+  <h1>${l.t}</h1><div class="bar"><i style="width:${(i+(task?0:1))/l.s.length*100}%"></i></div><p class="say">${esc(s.s)}</p>
+  ${s.q?`<div class="opts">${s.q.map((o,k)=>`<button data-a="opt" data-v="${k}">${esc(o)}</button>`).join('')}</div>`:''}
+  <div class="fb" id="fb"></div>
+  <div class="row">${i?'<button data-a="back">Back</button>':''}${s.h?'<button data-a="hint">Hint</button>':''}${s.play?'<button data-a="again">Start again</button>':''}<button class="main" id="nx" data-a="next" ${task?'disabled':''}>${last?'Finish lesson':'Next'}</button></div>`,
+  {all:learn,back:()=>lesson(l,i-1),again:()=>lesson(l,i),next:()=>{if(!last)return lesson(l,i+1);S.done[l.id]=1;delete S.at[l.id];save();finish(l)},
+   hint:()=>{hinted++;say(s.h);const u=want()[0];if(hinted>1&&u)show({...B,from:null,ar:[u]});},
+   opt:(v,b)=>{if(+v===s.a){b.classList.add('y');win()}else{b.classList.add('n');b.disabled=true;snd('no');say('Not that one. '+(s.h||''),'bad')}}});
+  let fen=s.f,ply=0;const want=()=>s.line&&s.line[ply]?s.line[ply].split('|'):s.mate?mates(fen):[];
+  const win=()=>{snd('win');say(s.g,'good');const n=$('nx');n.disabled=false;n.focus({preventScroll:true});panel.querySelectorAll('.bar i').forEach(e=>e.style.width=(i+1)/l.s.length*100+'%')};
+  const put=(o={})=>show({fen,flip:me<0,can:me,on:mv,ar:s.ar||[],hl:s.hl||[],...o});
+  function mv(u,dr){const r=step(fen,u);noise(r);
+    if(s.play)return practice(u,r,dr);
+    const ok=s.mate?r.mate:want().includes(u);show({fen:r.fen,last:r.last,from:dr?null:r.from,flip:me<0});
+    if(!ok){say(s.b||'Not quite. Have another look.','bad');later(900,()=>{snd('no');put(ply?{ar:[],hl:[]}:{})});return}
+    fen=r.fen;ply++;if(s.mate||ply>=s.line.length)return win();
+    say('Good. Keep going.','good');later(500,()=>{let v=null;for(const c of want()){v=step(fen,c);if(v)break}fen=v.fen;ply++;noise(v);show({fen,last:v.last,from:v.from,flip:me<0,can:me,on:mv})})}
+  async function practice(u,r,dr){fen=r.fen;show({fen,last:r.last,from:dr?null:r.from,flip:me<0});
+    const over=f=>{E.load(f);return!E.legal().length||E.thin()||E.half()>=100};
+    if(r.mate)return win();
+    if(over(fen)){say('That is a draw. It happens to everyone once. Press Start again.','bad');return}
+    const a=await ask('best',{start:fen,ms:400}),v=step(fen,a.uci);fen=v.fen;noise(v);
+    const capt=s.play==='queen'&&r.i.promo==='q'&&v.cap<5;
+    show({fen,last:v.last,from:v.from,flip:me<0,can:capt?0:me,on:mv});
+    if(capt)return win();if(over(fen))say('That is a draw now. Press Start again.','bad');else say('')}
+  if(s.tap)show({fen,flip:false,tap:q=>{if(q===s.tap){show({fen,hl:[q]});win()}else{snd('no');say(`That is ${q}. `+s.h,'bad')}}});
+  else if(s.line||s.mate||s.play)put();else show({fen,flip:me<0,ar:s.ar||[],hl:s.hl||[]})}
+function finish(l){run++;const n=nextL();draw(`<h1>Lesson done</h1><p class="say">${esc(l.t)}${/[?]$/.test(l.t)?'':'.'} You have that one now.${l.set==='Tactics'?' Now find it in real game positions.':''}</p><div class="row">${n?`<button class="main" data-a="n">Next: ${esc(n.t)}</button>`:''}${THEMES[l.id]?`<button data-a="p">Practise with puzzles</button>`:''}<button data-a="all">All lessons</button></div>`,{n:()=>lesson(n,S.at[n.id]||0),all:learn,p:()=>{location.hash='puzzles';hold=true;puzzle(THEMES[l.id])}})}
+const mates=f=>{E.load(f);const L=E.legal();return L.filter(m=>E.san(m,L).endsWith('#')).map(E.uci)};
+// ---- puzzles ----
+const TH={m1:['Checkmate in 1','Find the move that ends the game'],hang:['Free pieces','Something is undefended. Take it safely'],fork:['Forks','Attack two things at once'],line:['Pins, skewers and discoveries','Use the lines between pieces'],m2:['Checkmate in 2','Force it: check their only replies']};
+const THEMES={mate:'m1',back:'m1',safe:'hang',fork:'fork',pin:'line',skewer:'line',disc:'line',think:'m2'};
+const GOAL={m1:'Checkmate in one move.',m2:'Checkmate in two moves.',hang:'Win a piece.',fork:'Find the fork and win material.',pin:'Find the pin and win material.',skewer:'Find the skewer and win material.',disc:'Find the discovered attack and win material.'};
+const grp=p=>TH[p[0]]?p[0]:'line',of=t=>PUZZLES.filter(p=>grp(p)===t),pid=p=>p[1].split(' ').slice(0,2).join('');
+function puzzles(){run++;const d=PUZZLES.filter(p=>S.pz[pid(p)]).length,p0=PUZZLES.find(p=>!S.pz[pid(p)])||PUZZLES[0];side();show({fen:p0[1],flip:turnOf(p0[1])<0});
+  draw(`<h1>Puzzles</h1><div class="field"><div class="bar"><i style="width:${d/PUZZLES.length*100}%"></i></div><small class="soft">${d} of ${PUZZLES.length} solved</small></div>
+  <button class="main" data-a="mix">Mixed puzzles</button><p class="soft">In a real game nobody tells you what to look for, so mixed puzzles are the best practice.</p>
+  <div class="list">${Object.entries(TH).map(([k,v])=>{const a=of(k),n=a.filter(p=>S.pz[pid(p)]).length;return`<button data-a="t" data-v="${k}"><span class="tick ${n===a.length?'y':''}">${n===a.length?TICK:''}</span><span>${v[0]}<small>${v[1]}</small></span><span class="soft">${n}/${a.length}</span></button>`}).join('')}</div>`,{mix:()=>puzzle(null),t:puzzle})}
+function puzzle(t,skip){run++;const all=t?of(t):PUZZLES;let left=all.filter(p=>!S.pz[pid(p)]&&p!==skip);if(!left.length)left=all.filter(p=>p!==skip);
+  const p=t?left[0]:left[Math.random()*left.length|0],[th,start,mvs]=p,me=turnOf(start);let fen=start,ply=0,hints=0,clean=true,done=false;side();
+  draw(`<div class="row" style="justify-content:space-between"><button data-a="all">All puzzles</button><small class="soft">${t?all.filter(x=>S.pz[pid(x)]).length+' of '+all.length+' solved':'Mixed'}</small></div>
+  <h1>${who(me)} to move</h1><p class="say">${t||th[0]==='m'?GOAL[th]:'Find the best move.'}</p><div class="fb" id="fb"></div>
+  <div class="row"><button data-a="hint" id="ht">Hint</button><button data-a="sol" id="so">Show answer</button><button class="main" id="nx" data-a="next">Skip</button></div>`,
+  {all:puzzles,next:()=>puzzle(t,p),hint:()=>{if(done)return;clean=false;hints++;const u=mvs[ply];if(hints<2){show({...B,from:null,hl:[u.slice(0,2)]});say('Use the marked piece.')}else{show({...B,from:null,ar:[u]});say('Play this move, and work out why it wins.')}},
+   sol:()=>{if(done)return;clean=false;done=true;run++;$('ht').disabled=$('so').disabled=true;const go=()=>{if(ply>=mvs.length){say('Look at how it works. This one will come back later.');$('nx').textContent='Next puzzle';return}const v=step(fen,mvs[ply++]);fen=v.fen;noise(v);show({fen,last:v.last,from:v.from,flip:me<0});later(1000,go)};go()}});
+  const put=()=>show({fen,flip:me<0,can:me,on:mv});
+  function mv(u,dr){const r=step(fen,u);noise(r);show({fen:r.fen,last:r.last,from:dr?null:r.from,flip:me<0});
+    if(!(u===mvs[ply]||(r.mate&&(th==='m1'||ply===2)))){clean=false;E.load(r.fen);const tk=E.legal().map(E.info).find(m=>m.to===r.last[1]);
+      say(th==='m1'?(r.check?'Check, but the king can get out of it.':'That is not checkmate.'):tk?'Your piece can be taken there. Look again.':'There is something stronger. Look at checks and captures.','bad');later(1000,()=>{snd('no');put()});return}
+    fen=r.fen;ply++;if(ply>=mvs.length||r.mate){done=true;snd('win');if(clean||S.pz[pid(p)]||hints<2){S.pz[pid(p)]=1;save()}
+      say(clean?'Solved, first try.':hints>1?'That is it. This one will come back so you can solve it alone.':'Solved.','good');$('ht').disabled=$('so').disabled=true;$('nx').textContent='Next puzzle';$('nx').focus({preventScroll:true});return}
+    say('Yes. Now finish it.','good');hints=0;later(600,()=>{const v=step(fen,mvs[ply++]);fen=v.fen;noise(v);show({fen,last:v.last,from:v.from,flip:me<0,can:me,on:mv})})}
+  put()}
+// ---- games (computer and two players) ----
+const LV=['','Learner','Casual','Club','Strong','Expert'],LD=['','Makes plenty of mistakes','Misses things now and then','Punishes loose pieces','Plans a few moves ahead','Thinks as hard as it can'];
+let G=null,view=-1,tick=null;
+const pos=n=>{let f=START,r=null;for(const u of G.m.slice(0,n)){r=step(f,u);f=r.fen}return{fen:f,r}};
+const reps=()=>{E.load(START);const c={};let k=E.key();c[k]=1;for(const u of G.m){E.make(E.find(u));k=E.key();c[k]=(c[k]||0)+1}return c[k]};
+function result(){if(G.over)return G.over;const{fen}=pos(G.m.length);E.load(fen);
+  if(!E.legal().length)return E.inCheck()?`${who(-E.turn())} wins by checkmate`:'Draw by stalemate';if(E.thin())return'Draw: not enough pieces to checkmate';if(E.half()>=100)return'Draw: 50 moves without a capture or pawn move';if(reps()>=3)return'Draw: the same position three times';return null}
+const ai=()=>G.k==='game';
+function keep(){S[G.k]=G;save()}
+function captured(fen,c){const n={p:8,n:2,b:2,r:2,q:1},p=fen.split(' ')[0];let h='',v=0;const val={p:1,n:3,b:3,r:5,q:9};
+  for(const k in n){const has=x=>p.split(x>0?k.toUpperCase():k).length-1;for(let i=has(-c);i<n[k];i++)h+=svg(k,c<0);v+=(has(c)-has(-c))*val[k]}return`<span class="cap">${h}${v>0?`<b>+${v}</b>`:''}</span>`}
+const fmt=ms=>{const s=Math.max(0,Math.ceil(ms/1000));return(s/60|0)+':'+String(s%60).padStart(2,'0')};
+function sides(fen,flip){const t=turnOf(fen),nm=c=>ai()?(c===G.c?'You':'Computer, '+LV[G.lv].toLowerCase()):who(c);
+  const h=c=>`<span>${nm(c)}</span>${captured(fen,c)}${G.clk?`<time id="${c>0?'cw':'cb'}" class="${t===c&&!G.over?'on':''}">${fmt(G.clk[c>0?0:1])}</time>`:''}`;side(h(flip?1:-1),h(flip?-1:1))}
+function flipped(fen){return ai()?G.c<0:S.set.flip?turnOf(fen)<0:!!G.fl}
+function setup(k){run++;clearInterval(tick);G=null;const s=S.set,seg=(a,cur,o)=>`<div class="seg">${o.map(([v,t])=>`<button data-a="${a}" data-v="${v}" aria-pressed="${String(v)===String(cur)}">${t}</button>`).join('')}</div>`;side();show({fen:START,flip:k==='game'&&s.color<0});
+  const re=(n,f=Number)=>v=>{s[n]=f(v);save();setup(k)};
+  draw(k==='game'?`<h1>Play the computer</h1><div class="field"><span>Level</span>${seg('lv',s.level,[1,2,3,4,5].map(i=>[i,LV[i]]))}<small class="soft">${LD[s.level]}</small></div>
+   <div class="field"><span>You play</span>${seg('co',s.color,[[1,'White'],[-1,'Black'],[0,'Random']])}</div>
+   <label class="tg"><input type="checkbox" id="safe" ${s.safe?'checked':''}><span>Blunder warning<br><small class="soft">Asks "are you sure?" before you give something away</small></span></label>
+   <button class="main" data-a="go">Start game</button>`
+  :`<h1>Two players</h1><p class="soft">Share one tablet and take turns.</p><div class="field"><span>Time for each player</span>${seg('ck',s.clock,[[0,'None'],[5,'5 min'],[10,'10 min'],[15,'15 min']])}</div>
+   <label class="tg"><input type="checkbox" id="flp" ${s.flip?'checked':''}><span>Turn the board after each move<br><small class="soft">Switch off if you sit on opposite sides</small></span></label>
+   <button class="main" data-a="go">Start game</button>`,
+  {lv:re('level'),co:re('color'),ck:re('clock'),go:()=>{G={k,m:[],over:null};if(k==='game'){G.lv=s.level;G.c=s.color||(Math.random()<.5?1:-1)}else if(s.clock)G.clk=[s.clock*6e4,s.clock*6e4];keep();play()}});
+  const c=$('safe')||$('flp');c.onchange=()=>{s[c.id==='safe'?'safe':'flip']=c.checked;save()}}
+function play(from,dr){run++;view=G.m.length;G.over=result();keep();const{fen,r}=pos(view),fl=flipped(fen);
+  const mine=!G.over&&(!ai()||turnOf(fen)===G.c);sides(fen,fl);
+  show({fen,flip:fl,last:r?r.last:[],from:from&&!dr&&!(S.set.flip&&!ai())?r?.from:null,can:mine?turnOf(fen):0,on:made});
+  gamePanel(fen,r);
+  clearInterval(tick);if(G.clk&&!G.over&&G.m.length){let t0=Date.now(),n=0;tick=setInterval(()=>{const i=turnOf(fen)>0?0:1,now=Date.now();G.clk[i]-=now-t0;t0=now;const el=$(i?'cb':'cw');if(el)el.textContent=fmt(G.clk[i]);if(!(++n%10))keep();if(G.clk[i]<=0){G.over=`${who(i?1:-1)} wins on time`;snd('win');play()}},200)}
+  if(!G.over&&!mine)later(350,async()=>{const a=await ask('ai',{start:START,moves:G.m,level:G.lv});G.m.push(a.uci);const v=pos(G.m.length).r;noise(v);play(true);if(G.over)snd('no')})}
+async function made(u,dr){const{fen}=pos(G.m.length);
+  if(ai()&&S.set.safe){const r=step(fen,u);show({fen:r.fen,last:r.last,from:dr?null:r.from,flip:G.c<0});
+    if(!r.over){say('Checking your move…');const j=await ask('judge',{start:START,moves:G.m,u,ms:350});
+      if(j&&j.re&&(j.mated||(j.loss>=170&&(j.re.cap>1||j.re.san.includes('+')||j.re.promo)))){snd('no');show({fen:r.fen,last:r.last,flip:G.c<0,ar:[j.re.uci+'!']});
+        draw(`<h1>Are you sure?</h1><p class="say">${j.mated?`After ${j.san}, the computer can force checkmate.`:`After ${j.san}, the computer can play ${j.re.san}${j.re.cap>1?` and take your ${NAME[' pnbrqk'[j.re.cap]]}`:''}.`} Follow the arrow.</p><div class="row"><button class="main" data-a="no">Take it back</button><button data-a="yes">Play it anyway</button></div>`,{no:()=>play(),yes:()=>commit(u,true)});return}}
+    noise(r);commit(u,true);return}
+  noise(step(fen,u));commit(u,dr)}
+function commit(u,dr){G.m.push(u);play(true,dr);if(G.over)snd('win')}
+function gamePanel(fen,r){const n=G.m.length,L=[];let f=START;for(const u of G.m){const s=step(f,u);L.push(s.san);f=s.fen}
+  const t=turnOf(fen),head=G.over||(ai()?t===G.c?'Your move':'Computer is thinking':who(t)+' to move');let ms='';
+  L.forEach((s,i)=>{if(i%2===0)ms+=`<span>${i/2+1}.</span>`;ms+=`<button data-a="at" data-v="${i+1}" class="${i+1===view?'on':''}">${s}</button>`;});
+  draw(`<h1>${head}</h1><div class="fb" id="fb"></div>${r&&r.check&&!r.mate&&!G.over?'<p class="soft">Check. Move, block or capture.</p>':''}
+  ${G.over&&ai()&&n>5?'<button class="main" data-a="rev">Look at my key moments</button>':''}
+  <div class="row"><button data-a="undo" ${n?'':'disabled'}>Take back</button>${ai()&&!G.over?`<button data-a="hint" ${t===G.c?'':'disabled'}>Hint</button>`:''}<button data-a="at" data-v="p" aria-label="Previous move" ${n?'':'disabled'}>‹</button><button data-a="at" data-v="n" aria-label="Next move" ${n?'':'disabled'}>›</button></div>
+  <div class="moves" id="mv">${ms}</div>
+  <div class="row">${ai()?'':'<button data-a="flip">Turn board</button>'}${G.over?'':'<button data-a="quit">Resign</button>'}<button data-a="new" class="${G.over?'main':''}">New game</button></div>`,
+  {undo:()=>{G.over=null;if(ai()){do G.m.pop();while(G.m.length&&turnOf(pos(G.m.length).fen)!==G.c)}else G.m.pop();play()},
+   hint:async()=>{say('Thinking…');const a=await ask('best',{start:START,moves:G.m,ms:900});if(!a)return;show({...B,from:null,hl:[a.from,a.to]});say(`Consider ${a.san}. Can you see why?`)},
+   at:v=>{const to=v==='p'?view-1:v==='n'?view+1:+v;if(to<0||to>n)return;if(to===n&&!G.over){play();return}view=to;const q=pos(to);show({fen:q.fen,flip:flipped(q.fen),last:q.r?q.r.last:[]});sides(q.fen,flipped(q.fen));$('mv').querySelectorAll('button').forEach((b,i)=>b.classList.toggle('on',i+1===to));if(!G.over)say('Looking back. Press › to return to the game.')},
+   flip:()=>{if(S.set.flip){S.set.flip=false;G.fl=!B.flip}else G.fl=!G.fl;play()},
+   quit:(v,b)=>{if(!b.dataset.sure){b.dataset.sure=1;b.textContent='Tap again to resign';return}G.over=ai()?'Computer wins. You resigned':`${who(-t)} wins. ${who(t)} resigned`;play()},
+   new:(v,b)=>{if(!G.over&&n>1&&!b.dataset.sure){b.dataset.sure=1;b.textContent='Tap again to end this game';return}const k=G.k;S[k]=null;save();setup(k)},rev:review});
+  const m=$('mv');m.scrollTop=m.scrollHeight}
+async function review(){run++;const bad=[],mine=G.m.map((u,i)=>i).filter(i=>(i%2?-1:1)===G.c);side();
+  draw('<h1>Looking through your game</h1><div class="bar"><i id="pb" style="width:0"></i></div>');
+  for(const[k,i]of mine.entries()){const j=await ask('judge',{start:START,moves:G.m.slice(0,i),u:G.m[i],ms:250});if(j&&j.loss>=110)bad.push({i,...j});$('pb').style.width=(k+1)/mine.length*100+'%'}
+  bad.sort((a,b)=>b.loss-a.loss);const top=bad.slice(0,3).sort((a,b)=>a.i-b.i);
+  if(!top.length){draw('<h1>A clean game</h1><p class="say">No big mistakes found. Try a higher level next time.</p><div class="row"><button class="main" data-a="x">Back to the game</button></div>',{x:()=>play()});return}
+  const at=k=>{run++;const m=top[k],{fen}=pos(m.i),last=k===top.length-1,put=()=>show({fen,flip:G.c<0,can:G.c,on:tryIt,ar:[G.m[m.i]+'!']});
+    draw(`<small class="soft">Key moment ${k+1} of ${top.length}</small><h1>Move ${(m.i>>1)+1}: you played ${m.san}</h1><p class="say">${m.re?`That allowed ${m.re.san}. `:''}Find something better.</p><div class="fb" id="fb"></div><div class="row"><button data-a="sh">Show me</button><button data-a="x">Back to the game</button><button class="main" data-a="n">${last?'Done':'Next moment'}</button></div>`,
+    {x:()=>play(),n:()=>last?play():at(k+1),sh:()=>{show({fen,flip:G.c<0,ar:[m.best.uci]});say(`${m.best.san} was the strongest move.`,'good')}});
+    async function tryIt(u,dr){const r=step(fen,u);noise(r);show({fen:r.fen,last:r.last,from:dr?null:r.from,flip:G.c<0});if(u===m.best.uci){snd('win');say(`Yes. ${m.best.san} was the strongest move.`,'good');return}
+      say('Checking…');const j=await ask('judge',{start:START,moves:G.m.slice(0,m.i),u,ms:350});if(j.loss<60){snd('win');say(`Good. ${j.san} works too. The strongest was ${m.best.san}.`,'good')}else{snd('no');say(j.re?`That allows ${j.re.san}. Try again.`:'Try again.','bad');later(1300,put)}}
+    put()};at(0)}
+// ---- sections ----
+let hold=false;
+function route(){const h=location.hash.slice(1)||'learn';clearInterval(tick);document.querySelectorAll('header a').forEach(a=>a.hash==='#'+h?a.setAttribute('aria-current','page'):a.removeAttribute('aria-current'));
+  if(hold){hold=false;return}
+  if(h==='puzzles')puzzles();else if(h==='computer'||h==='two'){const k=h==='two'?'two':'game';if(S[k]){G=S[k];play()}else setup(k)}else learn()}
+addEventListener('hashchange',route);
+document.querySelectorAll('header a').forEach(a=>a.addEventListener('click',()=>{if(a.hash===(location.hash||'#learn'))route()}));
+const hot=window.claude?.hot;if(hot?.ready)hot.ready(d=>{merge(d);route()});else{merge(hot?.data);route()}
+}
+</script></body></html>
